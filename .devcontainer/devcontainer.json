@@ -1,0 +1,11 @@
+{
+  "name": "PostureLens (React + FastAPI)",
+  "image": "mcr.microsoft.com/devcontainers/python:1-3.12-bullseye",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "20"
+    }
+  },
+  "forwardPorts": [3000, 5173, 8000],
+  "postCreateCommand": "pip install -r server/requirements.txt && npm install"
+}

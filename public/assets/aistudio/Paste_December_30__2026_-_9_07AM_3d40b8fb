@@ -1,0 +1,516 @@
+AI Mode
+All
+Images
+Videos
+News
+Maps
+Shopping
+Books
+Flights
+Finance
+Build this app as a two-stage pipeline: run computer vision on the client (or edge) to extract facial landmarks, expression probabilities, and upper-body pose signals, then send structured metrics (not raw video frames) to an LLM or rule engine to generate actionable body-language coaching.
+
+
+Medium
+·Frederik Calsius
+ 
++1
+That architecture avoids two big headaches right away: it keeps latency low on a normal webcam and helps you avoid hosting heavy continuous video streams on free/serverless tiers.
+1. Capture & Extract Signals (Client-Side First)
+Facial landmarks & expressions: Use browser-based vision (such as face-api / TensorFlow.js for lightweight expression labels or Hugging Face vision models if you want to experiment) to track brow movement, gaze direction, face visibility, and framing.
+
+
+Hugging Face Forums
+ 
++2
+Body & hand pose: Pair facial tracking with pose landmarks (for example, MediaPipe Holistic/Pose or PoseNet-style joint coordinates) to measure shoulder symmetry, head tilts, upper-body stability, and hand-to-face events.
+
+
+YouTube
+ 
++2
+Temporal smoothing: Aggregate over rolling windows (e.g., 1–3 seconds) instead of reacting to single frames so lighting flickers or blinks don't spam tips.
+
+2. Convert Raw Detections into Grounded Metrics
+Don't pass a single "confidence score" into your feedback prompt—models hallucinate easily when given vague scores. Summarize a session into concrete facts:
+
+
+Hugging Face Forums
+Face visible % and camera framing status
+Approximate gaze/screen-facing ratio
+Hand-to-face count and shoulder-slouch duration
+Optional experimental expression distribution (e.g., neutral/brow-furrowed/smile counts, clearly labeled as rough cues rather than inner feelings)
+
+3. Generate Actionable Coaching Feedback
+Rule-based live nudges: Trigger short, deterministic cues during practice (e.g., "Camera is slightly low—raise it to eye level" or "Hands near face 4 times in the last minute").
+LLM post-session summary: Send the JSON metrics + reliability flags (like low light or occluded shoulders) to an LLM with strict instructions to cite only measured signals and suggest drills (posture resets, camera distance, pacing).
+4. Wiring Frontend, Backend & Deployment
+Keep video frame inference in the browser/device so your backend only handles auth, session history, CORS-enabled API routes, and feedback generation.
+If you're deploying a lightweight API alongside a separate frontend, enable CORS only for your frontend origin and add confidence/visibility gates so the UI shows "insufficient lighting to score posture" instead of guessing.
+
+
+Hugging Face Forums
+For deeper implementation details, see the Hugging Face AI interview feedback discussion on metric grounding and common pitfalls, the jstack.eu ML body language guide, or the acting expression feedback walkthrough.
+
+Helpful walkthroughs for landmark extraction, emotion classifiers, and real-time camera UIs:
+
+6m
+AI Body Language Decoder with MediaPipe and Python in 90 Minutes
+5 years ago · 99K views
+
+Nicholas Renotte
+YouTube
+
+16:14
+Face Expression Detection Project
+2 years ago · 6K views
+
+DSwithBappy
+YouTube
+
+6:33
+Building an Interactive AI System with Flask
+2 years ago
+
+GAURAV KUMAR JAIN
+YouTube
+Pick your setup so I can sketch a concrete stack and payload schema.
+Where will the app run?
+
+
+Web app (React / JS)
+
+Python desktop or local script
+
+Mobile app
+What is the main use case?
+
+
+Mock interviews
+
+Public speaking / presentations
+
+Acting or expression drills
+Which feedback mode do you want first?
+
+
+Live on-screen nudges
+
+End-of-session coaching report
+
+Both
+
+
+
+
+For a React mock-interview app focused on an end-of-session report, run MediaPipe Tasks Vision in a React Web Worker to extract facial blendshapes and upper-body pose metrics locally, then send a compact JSON session summary to a lightweight backend endpoint for LLM feedback.
+Because you only need an end-of-session report first, you don't need WebSockets, streaming inference, or heavy GPU hosting—your backend only processes a tiny JSON payload once per interview.
+1. Recommended Stack
+Frontend (React + TypeScript): @mediapipe/tasks-vision (FaceLandmarker with outputFaceBlendshapes: true + PoseLandmarker), navigator.mediaDevices.getUserMedia for webcam capture, and a Web Worker so 15–30 FPS tracking never freezes the interview UI.
+Backend (Node/Express or FastAPI): Single POST /api/coaching-report endpoint with CORS configured for your frontend domain. You can host the React frontend on Vercel and keep this lightweight stateless API on a free serverless/container tier without worrying about long-lived video connections.
+AI Coaching Layer: Any fast structured-output LLM API (e.g., Gemini or OpenAI with JSON schema output) taking only your aggregated metrics + interview question context.
+2. What to Track During the Interview
+Sample frames at 5–10 FPS (plenty for body language, saves battery/CPU) and accumulate counters in a React useRef instead of React state to avoid re-renders:
+Signal	How to Compute from Landmarks	Interview Coaching Value
+Eye Contact / Camera Gaze	Compare iris/eye blendshapes (eyeLookIn, eyeLookOut, eyeLookDown) + head yaw/pitch	Flags reading off notes vs. looking at the camera lens
+Facial Expressiveness	Track variance in mouthSmile, browInnerUp, browDown blendshapes	Catches flat/frozen delivery vs. natural engagement
+Posture & Framing	PoseLandmarker shoulder landmarks (indices 11 & 12) + nose position	Detects slouching over time or sitting too low/close
+Self-Soothing / Fidgets	Distance between wrist/index landmarks and face landmarks	Counts face-touching or hair-tucking habits
+Tracking Reliability	Face detection confidence & lighting brightness check	Prevents false feedback if the room went dark
+2. What to Track During the Interview
+Export to Sheets
+3. End-of-Session JSON Payload Schema
+When the user clicks End Interview, send a structured summary like this to your backend:
+json
+{
+  "interviewContext": {
+    "role": "Backend Software Engineer",
+    "question": "Tell me about a time you debugged a production issue.",
+    "durationSeconds": 115
+  },
+  "reliability": {
+    "faceTrackedRatio": 0.96,
+    "lowLightFlag": false
+  },
+  "metrics": {
+    "cameraGazeRatio": 0.68,
+    "lookingDownStreaks": 4,
+    "smileRatio": 0.22,
+    "browTensionRatio": 0.31,
+    "postureDriftDetected": true,
+    "handToFaceCount": 3
+  },
+  "timelineEvents": [
+    { "second": 42, "event": "prolonged_downward_gaze", "durationSec": 6 },
+    { "second": 78, "event": "shoulder_slouch_start" }
+  ]
+}
+Use code with caution.
+4. Prompting the Report Generator
+Constrain your backend LLM system prompt so it gives practical, non-judgmental feedback:
+Rule 1: Only reference metrics and timestamps present in the JSON; never diagnose emotions or personality.
+Rule 2: If faceTrackedRatio < 0.75 or lowLightFlag is true, lead with a camera/lighting setup tip before scoring delivery.
+Rule 3: Return structured sections: Top Strengths, 2 Habits to Fix, and Next-Attempt Drill (one concrete physical adjustment for their next practice round).
+If you want, I can next:
+Write the React hook / Web Worker skeleton using @mediapipe/tasks-vision to compute these exact metrics
+Draft the backend API route and LLM prompt with strict JSON schema validation
+Add Web Speech API / audio pacing metrics (filler words, speaking speed, pauses) to pair with the visual report
+Try without personalization
+
+
+
+
+For a React mock-interview body language analyzer with an end-of-session report, use a client-side computer vision + stateless LLM backend architecture so zero raw video leaves the browser, keeping hosting free and latency near zero.
+1. Required Tech Stack & Tools
+Frontend: React 18+ (Vite + TypeScript), Tailwind CSS, @mediapipe/tasks-vision (WebAssembly), Web Workers API, OffscreenCanvas / HTML5 <video>.
+Backend API: Node.js + Express (or Fastify) with TypeScript, zod for payload validation, cors (restricted to your frontend origin).
+AI / LLM Layer: Gemini API (gemini-2.5-flash with responseSchema structured JSON output) or OpenAI API (gpt-4o-mini with JSON schema).
+Database & Auth: Supabase (PostgreSQL + Auth) to store structured session metrics and coaching reports.
+Hosting (Zero-Cost Setup): Vercel (React frontend) + Render or Vercel Serverless Functions (stateless API—no long-lived connections needed since video is processed locally).
+2. Project Structure
+3. Core Algorithms (Signal Processing)
+3-Second Baseline Calibration (Crucial):
+Before the question starts, ask the user to sit comfortably and look at the camera for 3 seconds.
+Record their neutral shoulder midpoint Y-coordinate (
+⁠), inter-shoulder width (
+⁠), and head pitch/yaw offset. All posture and gaze thresholds become relative to their body rather than hardcoded numbers.
+Eye Contact / Camera Gaze Ratio:
+Combine MediaPipe FaceLandmarker blendshapes (eyeLookDownLeft/Right, eyeLookIn, eyeLookOut) with the 4x4 facial transformation matrix (facialTransformationMatrixes) to extract Yaw (left/right) and Pitch (up/down).
+A frame counts as "camera gaze" when 
+
+
+
+⁠, 
+
+
+
+⁠, and eyeLookDown < 0.45.
+Posture Drift & Slouch Detection:
+Track PoseLandmarker left/right shoulders (indices 11 and 12).
+Compute normalized vertical drop: 
+
+
+
+
+
+
+
+⁠.
+If Δ Y > 0.12 continuously for > 5 seconds, log a shoulder_slouch timeline event.
+Self-Soothing / Hand-to-Face Counter:
+Compute normalized 2D Euclidean distance between wrist/index landmarks (15, 16, 19, 20) and nose tip (0) divided by 
+⁠.
+Use hysteresis + cooldown: trigger once when distance < 0.35 for > 0.8s, and require distance > 0.55 before counting a new touch.
+Temporal Smoothing & Event Debouncing:
+Sample at 8 FPS (every 125ms). Run a 1-second (8-frame) moving average so blinks or single-frame detection drops never create false timeline events.
+4. Low-Level Design (LLD)
+Frontend Data Flow
+useInterviewTracker captures MediaStream via getUserMedia({ video: { width: 640, height: 480, frameRate: 15 } }).
+An interval timer (125ms) grabs an ImageBitmap via createImageBitmap(videoEl) and transfers ownership (postMessage(bitmap, [bitmap])) to vision.worker.ts (zero-copy transfer).
+vision.worker.ts runs faceLandmarker.detectForVideo() and poseLandmarker.detectForVideo(), extracts only lightweight numeric arrays (blendshapes + key joint coordinates), and posts them back.
+metricsAccumulator (stored in a useRef to avoid React re-renders) updates rolling averages and appends discrete events ({ second, type, durationSec }).
+On End Interview, accumulator.finalize() outputs a ~2KB JSON summary and sends POST /api/report.
+Backend Pipeline (POST /api/report)
+Auth Check → Zod Schema Validation → Reliability Gate → LLM Structured Call → Insert into PostgreSQL → Return Report JSON
+5. Database Structure (PostgreSQL / Supabase)
+Keep the schema clean with three core tables:
+sql
+-- 1. Interview practice sessions
+create table sessions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references auth.users(id) on delete cascade not null,
+  target_role text not null,
+  question_text text not null,
+  duration_seconds int not null,
+  reliability_score numeric(3,2) not null, -- e.g., 0.94
+  created_at timestamptz default now()
+);
+
+-- 2. Aggregated computer-vision telemetry (1-to-1 with session)
+create table session_metrics (
+  session_id uuid primary key references sessions(id) on delete cascade,
+  camera_gaze_ratio numeric(3,2) not null,
+  smile_ratio numeric(3,2) not null,
+  brow_tension_ratio numeric(3,2) not null,
+  posture_slouch_seconds int not null,
+  hand_to_face_count int not null,
+  timeline_events jsonb not null default '[]'::jsonb
+);
+
+-- 3. Generated LLM coaching output (1-to-1 with session)
+create table coaching_reports (
+  session_id uuid primary key references sessions(id) on delete cascade,
+  summary text not null,
+  strengths jsonb not null,       -- string[]
+  improvements jsonb not null,    -- { habit: string, evidence: string, drill: string }[]
+  model_used text not null,
+  created_at timestamptz default now()
+);
+Use code with caution.
+6. Guardrails (Technical, AI & Ethical)
+Privacy-by-Architecture Guardrail: Never transmit video frames, canvas blobs, or raw facial landmark meshes to your server. Enforce a strict Zod schema on POST /api/report that rejects oversized payloads (> 15 KB) or unexpected keys.
+Signal Reliability Gate: Track faceVisibleFrames / totalFrames and average frame luminance. If faceTrackedRatio < 0.75 or lighting is too dark, bypass behavioral scoring and return a setup diagnostic ("Low lighting affected eye-tracking accuracy").
+No Emotion/Psychological Diagnosis (Prompt Guardrail):
+Explicitly forbid the LLM from claiming the user felt "anxious," "dishonest," "nervous," or "unconfident."
+Require observable phrasing grounded in numbers (e.g., "Your gaze shifted downward 4 times for 5+ seconds, which can make answers look scripted" instead of "You seemed nervous").
+Accessibility & Neurodiversity Disclaimer: Include a clear UI note that eye-contact and facial expressiveness metrics are optional visual baselines—not universal rules—and allow users to toggle specific metrics off (e.g., disabling gaze or smile tracking).
+LLM Output & Cost Guardrails: Enforce responseSchema (structured JSON) with max token caps (~600 tokens), rate-limit the report endpoint per user (10 requests/hour), and validate durationSeconds >= 15 so users don't burn LLM calls on accidental 2-second clicks.
+If you want, I can write the code for any of these pieces next:
+The vision.worker.ts + metricsAccumulator.ts implementation with exact MediaPipe blendshape and posture math
+The Express + Zod + Gemini structured-output backend route with the grounded coaching system prompt
+The SetupCheck.tsx pre-interview lighting and 3-second baseline calibration component
+Try without personalization
+
+
+
+
+With FastAPI on the backend, swap out the Node/Express layer for Python while keeping all computer vision in the React browser client—giving you native Pydantic v2 schema validation, async LLM calls, and a lightweight container that runs smoothly on free tiers.
+1. Updated Backend Structure (server/)
+2. Pydantic Guardrails & Telemetry Schema (app/schemas/telemetry.py)
+Use extra="forbid" so the backend physically rejects any attempt to send raw video frames, blobs, or unapproved landmark arrays:
+python
+from typing import Literal
+from pydantic import BaseModel, Field, ConfigDict
+
+class StrictModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+class InterviewContext(StrictModel):
+    role: str = Field(..., min_length=2, max_length=100)
+    question: str = Field(..., min_length=5, max_length=500)
+    duration_seconds: int = Field(..., ge=15, le=1800)
+
+class ReliabilityMetrics(StrictModel):
+    face_tracked_ratio: float = Field(..., ge=0.0, le=1.0)
+    low_light_flag: bool
+
+class VisualMetrics(StrictModel):
+    camera_gaze_ratio: float = Field(..., ge=0.0, le=1.0)
+    looking_down_streaks: int = Field(..., ge=0, le=500)
+    smile_ratio: float = Field(..., ge=0.0, le=1.0)
+    brow_tension_ratio: float = Field(..., ge=0.0, le=1.0)
+    posture_slouch_seconds: int = Field(..., ge=0, le=1800)
+    hand_to_face_count: int = Field(..., ge=0, le=200)
+
+class TimelineEvent(StrictModel):
+    second: int = Field(..., ge=0, le=1800)
+    event: Literal["prolonged_downward_gaze", "shoulder_slouch", "hand_to_face"]
+    duration_sec: int | None = Field(default=None, ge=1, le=1800)
+
+class SessionTelemetryRequest(StrictModel):
+    interview_context: InterviewContext
+    reliability: ReliabilityMetrics
+    metrics: VisualMetrics
+    timeline_events: list[TimelineEvent] = Field(default_factory=list, max_length=50)
+
+# Structured output enforced on the LLM response
+class ImprovementItem(BaseModel):
+    habit: str
+    evidence: str
+    drill: str
+
+class CoachingReportResponse(BaseModel):
+    is_reliable: bool
+    summary: str
+    strengths: list[str]
+    improvements: list[ImprovementItem]
+Use code with caution.
+3. FastAPI Route & Reliability Gate (app/api/routes/report.py)
+Notice how the reliability gate short-circuits before spending an LLM token if lighting or face visibility was too poor:
+python
+from fastapi import APIRouter, Depends, HTTPException, Request
+from app.schemas.telemetry import SessionTelemetryRequest, CoachingReportResponse
+from app.services.coach_service import generate_coaching_report
+from app.services.db_service import save_session_bundle
+
+router = APIRouter(prefix="/api/v1", tags=["coaching"])
+
+@router.post("/report", response_model=CoachingReportResponse)
+async def create_coaching_report(
+    payload: SessionTelemetryRequest,
+    # user_id: str = Depends(verify_supabase_jwt)  # Plug in your auth dependency
+):
+    # Guardrail 1: Short-circuit poor tracking before calling LLM
+    if payload.reliability.low_light_flag or payload.reliability.face_tracked_ratio < 0.75:
+        return CoachingReportResponse(
+            is_reliable=False,
+            summary="Tracking quality was too low to reliably score body language.",
+            strengths=[],
+            improvements=[
+                {
+                    "habit": "Camera & Lighting Setup",
+                    "evidence": f"Face was clearly tracked for {int(payload.reliability.face_tracked_ratio * 100)}% of the session.",
+                    "drill": "Face a window or desk lamp directly and position your camera at eye level before retrying."
+                }
+            ]
+        )
+
+    # Guardrail 2: Generate grounded feedback using structured JSON output
+    report = await generate_coaching_report(payload)
+
+    # Persist session, metrics, and report in Supabase
+    # await save_session_bundle(user_id=user_id, payload=payload, report=report)
+
+    return report
+Use code with caution.
+4. Practical FastAPI Deployment Notes
+Payload Size Limit Middleware: Add a lightweight ASGI middleware rejecting Content-Length > 16384 (16 KB) so oversized requests get a 413 Payload Too Large immediately.
+CORS Configuration: Set allow_origins=["http://localhost:5173", "https://vercel.app"] in CORSMiddleware—never use ["*"] once you attach Supabase JWT headers.
+Rate Limiting: Use slowapi (@limiter.limit("10/hour")) on /api/v1/report so your LLM API quota cannot be drained.
+Running Locally: uvicorn app.main:app --reload --port 8000 gives you interactive Swagger docs at /docs to test sample JSON payloads before even wiring up the webcam.
+If you want, I can write:
+The coach_service.py file using the official google-genai async SDK (client.aio.models.generate_content) with response_schema=CoachingReportResponse
+The Supabase JWT verification dependency (verify_supabase_jwt) for FastAPI
+The React vision.worker.ts + metricsAccumulator.ts that outputs this exact snake_case payload
+Try without personalization
+
+
+
+
+I can't directly open your GitHub account, launch a Codespace, or send prompts into an external editor on your behalf.
+However, you can kick off the entire build inside your GitHub Codespace in under two minutes using the GitHub Copilot Chat (or Claude/OpenAI CLI agent) directly inside the Codespace terminal or editor:
+Step 1: Open Your Codespace
+Open your body-language-feedback repository on GitHub (or launch it via the GitHub Mobile app → Repositories → Code → Open with Codespaces).
+Wait for the VS Code web environment to load.
+Step 2: Paste These Sequenced Prompts into Copilot Agent Mode
+Open the Chat panel (Ctrl + Alt + I or Cmd + Alt + I), switch the mode dropdown at the bottom from Ask to Agent, and run these prompts one after another:
+Prompt 1: Scaffold the Monorepo & FastAPI Backend
+text
+Initialize a monorepo with two folders: `client` (React + Vite + TypeScript + Tailwind CSS) and `server` (Python 3.12 FastAPI).
+
+In `server/`, create:
+- `requirements.txt` with `fastapi`, `uvicorn[standard]`, `pydantic-settings`, `google-genai`, `supabase`, and `slowapi`.
+- `app/schemas/telemetry.py` using Pydantic v2 with `ConfigDict(extra="forbid")` defining `SessionTelemetryRequest` (interview_context, reliability, metrics, timeline_events) and `CoachingReportResponse` (is_reliable, summary, strengths, improvements).
+- `app/services/coach_service.py` using `google-genai` async client (`client.aio.models.generate_content`) with `response_schema=CoachingReportResponse` and a strict system prompt that only cites measured metrics and forbids diagnosing emotions.
+- `app/api/routes/report.py` exposing `POST /api/v1/report` with a reliability gate (`low_light_flag` or `face_tracked_ratio < 0.75` short-circuits before calling the LLM).
+- `app/main.py` wiring CORS, rate limiting, and the router.
+Use code with caution.
+Prompt 2: Build the Client-Side MediaPipe Worker & Metrics Engine
+text
+In `client/`, install `@mediapipe/tasks-vision` and create:
+1. `src/types/telemetry.ts` matching the FastAPI snake_case `SessionTelemetryRequest` and `CoachingReportResponse` schemas.
+2. `src/workers/vision.worker.ts` that initializes `FaceLandmarker` (with `outputFaceBlendshapes: true` and `outputFacialTransformationMatrixes: true`) and `PoseLandmarker` from `@mediapipe/tasks-vision`, accepts `ImageBitmap` frames, and posts back extracted blendshapes, head pitch/yaw, and shoulder/wrist landmarks.
+3. `src/engine/metricsAccumulator.ts` implementing:
+   - A 3-second baseline calibration for neutral shoulder Y-midpoint and inter-shoulder width.
+   - Rolling 1-second smoothing at 8 FPS.
+   - Counters for `camera_gaze_ratio`, `looking_down_streaks`, `smile_ratio`, `brow_tension_ratio`, `posture_slouch_seconds`, `hand_to_face_count`, and discrete `timeline_events`.
+Use code with caution.
+Prompt 3: Build the React UI & Hook
+text
+In `client/src/`, create:
+1. `hooks/useInterviewTracker.ts` managing `getUserMedia`, transferring `ImageBitmap` frames every 125ms to `vision.worker.ts`, and updating `metricsAccumulator` in a `useRef`.
+2. `components/SetupCheck.tsx` verifying webcam lighting/framing and running the 3-second baseline calibration.
+3. `components/InterviewRoom.tsx` displaying a mock interview question, timer, live tracking status indicator (without distracting live scores), and an "End Interview" button that posts the finalized JSON payload to `http://localhost:8000/api/v1/report`.
+4. `components/CoachingReport.tsx` displaying the structured summary, strengths, improvement drills, and timeline events.
+5. Wire these states together cleanly in `App.tsx`.
+Use code with caution.
+Step 3: Run Both Servers in Codespaces
+Once the agent finishes generating the files, run both in split terminals inside your Codespace:
+bash
+# Terminal 1 (Backend)
+cd server && pip install -r requirements.txt && GEMINI_API_KEY=your_key uvicorn app.main:app --reload --port 8000
+
+# Terminal 2 (Frontend)
+cd client && npm install && npm run dev
+Use code with caution.
+(Note: When testing webcam access in Codespaces, open the forwarded port URL in your desktop or mobile browser so navigator.mediaDevices.getUserMedia has HTTPS camera permissions.)
+If you'd like, I can also generate:
+A .devcontainer/devcontainer.json file so your Codespace automatically pre-installs Python 3.12, Node 20, and forwards ports 5173 and 8000
+A GitHub Copilot Workspace / CLI one-liner if you prefer driving the build from Termux or SSH
+Try without personalization
+
+
+
+
+Here is a single, self-contained master build prompt you can paste directly into your AI coding agent inside GitHub Codespaces. It includes the full architecture, algorithms, Pydantic/TypeScript schemas, database SQL, guardrails, and Git commit/push instructions.
+text
+Build a complete, production-ready full-stack web application in this repository called "AI Mock Interview Body Language Coach" and push the finished code to the current GitHub repository.
+
+### 1. Architecture & Core Principles
+- **Privacy-First Two-Stage Pipeline:** All webcam capture and computer-vision inference MUST run 100% locally in the browser using `@mediapipe/tasks-vision` inside a Web Worker. NEVER transmit raw video frames, images, or full landmark meshes to the backend.
+- **Stateless FastAPI Backend:** The frontend sends a compact (<15 KB) aggregated JSON telemetry summary to a FastAPI backend once at the end of a mock interview session to generate a grounded coaching report and persist results to Supabase (PostgreSQL).
+- **Monorepo Layout:**
+  - `client/`: React 18 + Vite + TypeScript + Tailwind CSS
+  - `server/`: Python 3.12 + FastAPI + Pydantic v2 + `google-genai` + `supabase` + `slowapi`
+  - `supabase/schema.sql`: PostgreSQL table definitions and Row-Level Security policies
+  - `.devcontainer/devcontainer.json`: Preconfigured Codespaces environment with Python 3.12, Node 20, and forwarded ports `5173` and `8000`.
+
+---
+
+### 2. Backend Implementation (`server/`)
+Create the following files and structure:
+- `server/requirements.txt`: `fastapi`, `uvicorn[standard]`, `pydantic-settings`, `google-genai`, `supabase`, `slowapi`, `python-dotenv`.
+- `server/.env.example`: `GEMINI_API_KEY=`, `SUPABASE_URL=`, `SUPABASE_SERVICE_ROLE_KEY=`, `CORS_ORIGINS=http://localhost:5173`.
+- `server/app/config.py`: Pydantic `BaseSettings` loading environment variables safely.
+- `server/app/schemas/telemetry.py`:
+  - Enforce `model_config = ConfigDict(extra="forbid")` on all request models so unexpected keys or raw media payloads are strictly rejected.
+  - `InterviewContext`: `role` (str, 2..100), `question` (str, 5..500), `duration_seconds` (int, 15..1800).
+  - `ReliabilityMetrics`: `face_tracked_ratio` (float, 0.0..1.0), `low_light_flag` (bool).
+  - `VisualMetrics`: `camera_gaze_ratio` (float, 0..1), `looking_down_streaks` (int, >=0), `smile_ratio` (float, 0..1), `brow_tension_ratio` (float, 0..1), `posture_slouch_seconds` (int, >=0), `hand_to_face_count` (int, >=0).
+  - `TimelineEvent`: `second` (int, >=0), `event` (Literal["prolonged_downward_gaze", "shoulder_slouch", "hand_to_face"]), `duration_sec` (int | None).
+  - `SessionTelemetryRequest`: combines `interview_context`, `reliability`, `metrics`, and `timeline_events` (max_length=50).
+  - `CoachingReportResponse`: `is_reliable` (bool), `summary` (str), `strengths` (list[str]), `improvements` (list[{ `habit`: str, `evidence`: str, `drill`: str }]).
+- `server/app/services/coach_service.py`:
+  - Uses `google.genai.Client()` async API (`await client.aio.models.generate_content(...)`) with `gemini-2.5-flash` and `response_schema=CoachingReportResponse`.
+  - System Prompt Guardrails:
+    1. Only cite measured ratios, counts, and timestamps present in the JSON payload.
+    2. Never diagnose psychological states or emotions (strictly forbid words like "anxious", "nervous", "dishonest", "unconfident"). Frame feedback purely as observable physical delivery habits.
+    3. Provide 2-3 strengths and 2-3 actionable drills tied to specific timestamps.
+- `server/app/services/db_service.py`: Async helper saving session metadata, metrics, and report to Supabase if credentials are configured (gracefully skip DB write in local no-DB mode so the app works out-of-the-box).
+- `server/app/api/routes/report.py`:
+  - `POST /api/v1/report`:
+    - **Reliability Gate:** If `payload.reliability.low_light_flag` is True or `payload.reliability.face_tracked_ratio < 0.75`, immediately return `CoachingReportResponse(is_reliable=False, ...)` with camera/lighting setup advice without calling the LLM.
+    - Otherwise generate report via `coach_service`, persist if DB is configured, and return `CoachingReportResponse`.
+- `server/app/main.py`:
+  - Configure `CORSMiddleware` from `CORS_ORIGINS`.
+  - Add ASGI middleware rejecting requests with `Content-Length > 16384` (HTTP 413).
+  - Configure `slowapi` rate limiting (`10/hour`) on `POST /api/v1/report`.
+  - Add `GET /health` endpoint.
+
+---
+
+### 3. Frontend Implementation (`client/`)
+Scaffold React + Vite + TypeScript + Tailwind CSS and implement:
+- `client/.env.example`: `VITE_API_BASE_URL=http://localhost:8000`
+- `client/src/types/telemetry.ts`: Exact TypeScript interfaces matching the snake_case FastAPI Pydantic models.
+- `client/src/workers/vision.worker.ts`:
+  - Load `@mediapipe/tasks-vision` (`FilesetResolver`, `FaceLandmarker` with `outputFaceBlendshapes: true` and `outputFacialTransformationMatrixes: true`, and `PoseLandmarker`). Load `.task` models from Google MediaPipe CDN with clear error reporting.
+  - Accept `ImageBitmap` messages, run `detectForVideo`, estimate frame luminance (to detect `low_light_flag`), extract Euler head Yaw/Pitch from the 4x4 facial matrix, relevant blendshapes (`eyeLookDownLeft/Right`, `mouthSmileLeft/Right`, `browDownLeft/Right`), and pose landmarks (`0` nose, `11/12` shoulders, `15/16/19/20` wrists/index fingers), and post lightweight numeric results back to the main thread.
+- `client/src/engine/metricsAccumulator.ts`:
+  - **3-Second Baseline Calibration:** Averages neutral shoulder Y-midpoint ($Y_{\text{base}}$), inter-shoulder width ($W_{\text{base}}$), and head pitch/yaw offset during setup.
+  - **Temporal Smoothing:** Processes 8 FPS samples using a 1-second (8-frame) rolling window to avoid blink/flicker noise.
+  - **Algorithms:**
+    - *Camera Gaze:* $|Yaw| < 12^\circ$, $|Pitch| < 10^\circ$, and average `eyeLookDown < 0.45`. Log `prolonged_downward_gaze` if looking down continuously for >= 4s.
+    - *Posture Slouch:* Normalized shoulder drop $\Delta Y = (Y_{\text{current}} - Y_{\text{base}}) / W_{\text{base}} > 0.12$ for >= 5s logs `shoulder_slouch` and accumulates `posture_slouch_seconds`.
+    - *Hand-to-Face:* Normalized 2D Euclidean distance from wrist/index to nose $< 0.35$ for >= 0.8s increments `hand_to_face_count` (with hysteresis reset at $> 0.55$).
+  - `finalize()` outputs the exact `SessionTelemetryRequest` JSON payload.
+- `client/src/hooks/useInterviewTracker.ts`:
+  - Manages `navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, frameRate: 15 } })`, transfers `ImageBitmap` frames every 125ms via zero-copy `postMessage`, and holds `MetricsAccumulator` in a `useRef`.
+- `client/src/components/SetupCheck.tsx`:
+  - Live webcam preview, lighting & framing check, optional metric toggles (allowing users to opt out of eye-contact or smile tracking for neurodiversity/accessibility), a clear privacy notice ("Video stays on your device"), and a 3-second baseline calibration button.
+- `client/src/components/InterviewRoom.tsx`:
+  - Mock interview role selector, curated behavioral/technical question prompt, elapsed timer, unobtrusive tracking status pill (no distracting live numerical scores), and "End Interview & Generate Report" button.
+- `client/src/components/CoachingReport.tsx`:
+  - Clean dashboard displaying reliability badge, executive summary, metric cards, strengths list, actionable habit-evidence-drill cards, interactive timeline markers, and "Practice Another Question" reset button.
+
+---
+
+### 4. Database Schema (`supabase/schema.sql`)
+Write SQL creating `sessions`, `session_metrics`, and `coaching_reports` tables with foreign keys (`on delete cascade`), proper numeric/jsonb types, and RLS policies scoped to `auth.uid() = user_id`.
+
+---
+
+### 5. Verification, Documentation & Git Push
+1. Create a thorough root `README.md` with architecture overview, local setup commands, environment variables, and deployment notes (Vercel + Render/Railway).
+2. Install dependencies and verify that:
+   - `server` imports cleanly and passes `pytest` / FastAPI schema validation tests (write a unit test in `server/tests/test_report.py` verifying the Pydantic `extra="forbid"` guardrail and the low-light reliability gate).
+   - `client` compiles cleanly with `npm run build` with zero TypeScript errors.
+3. Stage all files, create a clean commit (`feat: build full-stack AI mock interview body language coach`), and run `git push` to push everything back to the remote GitHub repository.
+Use code with caution.
+If you run into any build errors in Codespaces or want to add audio pacing & filler-word detection via the browser Web Speech API next, just paste the error or let me know!
+Try without personalization
+
+
+
+
+AI Mode response is ready

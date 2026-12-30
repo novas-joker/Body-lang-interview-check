@@ -1,0 +1,6 @@
+{
+  "name": "PostureLens — Interview Body Language Detector",
+  "description": "Privacy-first mock interview body language analyzer combining client-side MediaPipe tracking with structured Gemini coaching reports and a companion FastAPI backend.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
